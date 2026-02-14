@@ -2,6 +2,13 @@ const bcrypt = require("bcrypt");
 const pool = require("../db/pool");
 
 const ALLOWED_ROLES = new Set(["OWNER", "ADMIN", "MANAGER", "TECH", "VIEWER"]);
+const ROLE_RANK = {
+  OWNER: 5,
+  ADMIN: 4,
+  MANAGER: 3,
+  TECH: 2,
+  VIEWER: 1,
+};
 
 function orgId(req) {
   return req.session.user.organization_id;
@@ -9,8 +16,24 @@ function orgId(req) {
 function isOwner(req) {
   return req.session?.user?.role === "OWNER";
 }
+function roleRank(role) {
+  return ROLE_RANK[String(role || "").toUpperCase()] || 0;
+}
+function canManageRole(actorRole, targetRole) {
+  const actor = String(actorRole || "").toUpperCase();
+  const target = String(targetRole || "").toUpperCase();
+
+  if (actor === "OWNER") return true;
+  if (actor === "ADMIN") return ["MANAGER", "TECH", "VIEWER"].includes(target);
+  if (actor === "MANAGER") return ["TECH", "VIEWER"].includes(target);
+  return false;
+}
 function normalizeEmail(email) {
   return (email || "").trim().toLowerCase();
+}
+
+function isLikelyEmail(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
 exports.listUsers = async (req, res) => {
@@ -33,6 +56,7 @@ exports.getNewUser = async (req, res) => {
 
 exports.postNewUser = async (req, res) => {
   const organization_id = orgId(req);
+  const actorRole = req.session?.user?.role;
 
   let { name, email, role, password } = req.body;
   name = (name || "").trim();
@@ -43,6 +67,9 @@ exports.postNewUser = async (req, res) => {
   // role enforcement
   if (!ALLOWED_ROLES.has(role)) role = "TECH";
 
+  if (!canManageRole(actorRole, role)) {
+    return res.status(403).render("admin/new_user", { error: "You do not have permission to create that role." });
+  }
   // Only OWNER can create an OWNER
   if (role === "OWNER" && !isOwner(req)) {
     return res.status(403).render("admin/new_user", { error: "Only the OWNER can create another OWNER." });
@@ -62,7 +89,7 @@ exports.postNewUser = async (req, res) => {
   if (name.length < 2 || name.length > 120) {
     return res.status(400).render("admin/new_user", { error: "Name must be between 2 and 120 characters." });
   }
-  if (email.length < 5 || email.length > 190 || !email.includes("@")) {
+  if (email.length < 5 || email.length > 190 || !isLikelyEmail(email)) {
     return res.status(400).render("admin/new_user", { error: "Please enter a valid email address." });
   }
   if (password.length < 8) {
@@ -93,6 +120,7 @@ exports.toggleActive = async (req, res) => {
   const organization_id = orgId(req);
   const targetUserId = Number(req.params.id);
   const currentUserId = req.session.user.id;
+  const actorRole = req.session?.user?.role;
 
   if (!Number.isInteger(targetUserId)) return res.status(400).send("Bad user id");
 
@@ -107,6 +135,10 @@ exports.toggleActive = async (req, res) => {
     return res.status(400).send("The OWNER account cannot be deactivated.");
   }
 
+  if (!canManageRole(actorRole, target.role) || roleRank(target.role) >= roleRank(actorRole)) {
+    return res.status(403).send("You do not have permission to modify that user.");
+  }
+  
   // Prevent self-disable
   if (targetUserId === currentUserId) {
     return res.status(400).send("You cannot deactivate your own account.");

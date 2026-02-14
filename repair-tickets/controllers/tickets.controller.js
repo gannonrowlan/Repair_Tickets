@@ -6,6 +6,22 @@ function orgId(req) {
   return req.session.user.organization_id;
 }
 
+function normalizeTicketId(value) {
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+function safeTicketsReturnTo(raw, fallback = "/tickets") {
+  const value = String(raw || "");
+  if (!value.startsWith("/tickets")) return fallback;
+  if (value.startsWith("//")) return fallback;
+  return value;
+}
+
+function safeDownloadName(name) {
+  return String(name || "attachment").replace(/[\r\n"]/g, "_");
+}
+
 exports.bulkDeleteTickets = async (req, res) => {
   const organization_id = orgId(req);
 
@@ -17,7 +33,7 @@ exports.bulkDeleteTickets = async (req, res) => {
     return res.status(400).send('Confirmation required. Type "DELETE" to bulk delete.');
   }
 
-  const returnTo = String(req.body.returnTo || "/tickets");
+  const returnTo = safeTicketsReturnTo(req.body.returnTo, "/tickets");
 
   // ids comes as "1,2,3" from the hidden input
   const raw = String(req.body.ids || "");
@@ -434,7 +450,8 @@ exports.postNew = async (req, res) => {
 
 exports.detail = async (req, res) => {
   const organization_id = orgId(req);
-  const ticketId = req.params.id;
+  const ticketId = normalizeTicketId(req.params.id);
+  if (!ticketId) return res.status(400).send("Invalid ticket id");
 
   const [[ticket]] = await pool.query(
     `SELECT
@@ -511,8 +528,10 @@ exports.detail = async (req, res) => {
 
 exports.updateMeta = async (req, res) => {
   const organization_id = orgId(req);
-  const ticketId = req.params.id;
+  const ticketId = normalizeTicketId(req.params.id);
   const user_id = req.session.user.id;
+
+  if (!ticketId) return res.status(400).send("Invalid ticket id");
 
   const ALLOWED_STATUS = new Set([
     "OPEN",
@@ -632,6 +651,21 @@ exports.updateMeta = async (req, res) => {
     changed.push("status");
   }
 
+  const userIdFields = [
+    ["assigned_to_user_id", b.assigned_to_user_id],
+    ["reported_by_user_id", b.reported_by_user_id],
+    ["flex_out_of_service_by_user_id", b.flex_out_of_service_by_user_id],
+    ["flex_removed_by_user_id", b.flex_removed_by_user_id],
+    ["flex_returned_by_user_id", b.flex_returned_by_user_id],
+  ];
+
+  for (const [field, rawValue] of userIdFields) {
+    if (rawValue === undefined || rawValue === "") continue;
+    const n = Number(rawValue);
+    if (!Number.isInteger(n) || n <= 0) return res.status(400).send(`Invalid ${field}`);
+    if (!(await assertUserInOrg(organization_id, n))) return res.status(400).send(`Invalid ${field}`);
+  }
+
   if (set.length === 0) return res.redirect(`/tickets/${ticketId}`);
 
   // Always touch updated_at
@@ -676,7 +710,8 @@ exports.updateMeta = async (req, res) => {
 
 exports.addNote = async (req, res) => {
   const organization_id = orgId(req);
-  const ticketId = req.params.id;
+  const ticketId = normalizeTicketId(req.params.id);
+  if (!ticketId) return res.status(400).send("Invalid ticket id");
   const user_id = req.session.user.id;
 
   const note = (req.body.note || "").trim();
@@ -694,7 +729,8 @@ exports.addNote = async (req, res) => {
 
 exports.addPart = async (req, res) => {
   const organization_id = orgId(req);
-  const ticketId = req.params.id;
+  const ticketId = normalizeTicketId(req.params.id);
+  if (!ticketId) return res.status(400).send("Invalid ticket id");
   const user_id = req.session.user.id;
 
   const part_name = (req.body.part_name || "").trim();
@@ -717,7 +753,8 @@ exports.addPart = async (req, res) => {
 
 exports.addAttachment = async (req, res) => {
   const organization_id = orgId(req);
-  const ticketId = req.params.id;
+  const ticketId = normalizeTicketId(req.params.id);
+  if (!ticketId) return res.status(400).send("Invalid ticket id");
   const user_id = req.session.user.id;
 
   if (!req.file) return res.redirect(`/tickets/${ticketId}`);
@@ -743,7 +780,8 @@ exports.addAttachment = async (req, res) => {
 
 exports.deleteTicket = async (req, res) => {
   const organization_id = orgId(req);
-  const ticketId = req.params.id;
+  const ticketId = normalizeTicketId(req.params.id);
+  if (!ticketId) return res.status(400).send("Invalid ticket id");
 
   // Simple “type DELETE” confirmation (prevents accidental deletes)
   const confirm = String(req.body.confirm || "").trim().toUpperCase();
@@ -808,7 +846,10 @@ exports.deleteTicket = async (req, res) => {
 
 exports.downloadAttachment = async (req, res) => {
   const organization_id = req.session.user.organization_id;
-  const { ticketId, attachmentId } = req.params;
+  const ticketId = normalizeTicketId(req.params.ticketId);
+  const attachmentId = normalizeTicketId(req.params.attachmentId);
+
+  if (!ticketId || !attachmentId) return res.status(400).send("Invalid attachment request");
 
   // Confirm: attachment belongs to this ticket AND org
   const [[row]] = await pool.query(
@@ -828,13 +869,14 @@ exports.downloadAttachment = async (req, res) => {
   if (!fs.existsSync(filePath)) return res.status(404).send("File missing on server");
 
   res.setHeader("Content-Type", row.mime_type);
-  res.setHeader("Content-Disposition", `attachment; filename="${row.original_name}"`);
+  res.setHeader("Content-Disposition", `attachment; filename="${safeDownloadName(row.original_name)}"`);
   return res.sendFile(filePath);
 };
 
 exports.archiveDone = async (req, res) => {
   const organization_id = orgId(req);
-  const ticketId = req.params.id;
+  const ticketId = normalizeTicketId(req.params.id);
+  if (!ticketId) return res.status(400).send("Invalid ticket id");
   const user_id = req.session.user.id;
 
   const [[ticket]] = await pool.query(
@@ -869,14 +911,16 @@ exports.archiveDone = async (req, res) => {
   });
 
   // send them back where they came from if provided
-  const returnTo = String(req.body.returnTo || "");
+  const returnTo = safeTicketsReturnTo(req.body.returnTo, "");
+  if (returnTo) return res.redirect(returnTo);
   if (returnTo.startsWith("/tickets")) return res.redirect(returnTo);
   return res.redirect("/tickets?view=done");
 };
 
 exports.unarchiveDone = async (req, res) => {
   const organization_id = orgId(req);
-  const ticketId = req.params.id;
+  const ticketId = normalizeTicketId(req.params.id);
+  if (!ticketId) return res.status(400).send("Invalid ticket id");
   const user_id = req.session.user.id;
 
   const [[ticket]] = await pool.query(
@@ -910,7 +954,7 @@ exports.unarchiveDone = async (req, res) => {
     details: "Removed from Done archive."
   });
 
-  const returnTo = String(req.body.returnTo || "");
-  if (returnTo.startsWith("/tickets")) return res.redirect(returnTo);
+  const returnTo = safeTicketsReturnTo(req.body.returnTo, "");
+  if (returnTo) return res.redirect(returnTo);
   return res.redirect(`/tickets/${ticketId}`);
 };

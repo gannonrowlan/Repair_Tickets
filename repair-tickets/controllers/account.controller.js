@@ -9,9 +9,9 @@ exports.postChangePassword = async (req, res) => {
   const organization_id = req.session.user.organization_id;
   const user_id = req.session.user.id;
 
-  const currentPassword = req.body.current_password || "";
-  const newPassword = req.body.new_password || "";
-  const confirmPassword = req.body.confirm_password || "";
+  const currentPassword = String(req.body.current_password || "");
+  const newPassword = String(req.body.new_password || "");
+  const confirmPassword = String(req.body.confirm_password || "");
 
   if (newPassword.length < 8) {
     return res.status(400).render("account/change_password", { error: "New password must be at least 8 characters." });
@@ -35,6 +35,11 @@ exports.postChangePassword = async (req, res) => {
     return res.status(401).render("account/change_password", { error: "Current password is incorrect." });
   }
 
+  const sameAsCurrent = await bcrypt.compare(newPassword, user.password_hash);
+  if (sameAsCurrent) {
+    return res.status(400).render("account/change_password", { error: "New password must be different from your current password." });
+  }
+  
   const hash = await bcrypt.hash(newPassword, 12);
 
   await pool.query(
