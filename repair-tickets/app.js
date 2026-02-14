@@ -15,7 +15,7 @@ const adminRoutes = require("./routes/admin.routes");
 const accountRoutes = require("./routes/account.routes");
 
 const MySQLStore = require("express-mysql-session")(session);
-const { pool } = require("./db/pool");
+const pool = require("./db/pool");
 
 const app = express();
 const isProduction = process.env.NODE_ENV === "production";
