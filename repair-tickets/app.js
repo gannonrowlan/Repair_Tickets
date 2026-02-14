@@ -115,6 +115,17 @@ app.use((req, res, next) => {
 });
 
 // Routes
+app.get("/", (req, res) => {
+  return res.redirect("/tickets");
+});
+
+// Chrome DevTools may probe this endpoint automatically on localhost.
+// Respond with 204 so it does not fall through to Express's 404 handler,
+// which sends a strict fallback CSP and triggers noisy browser console warnings.
+app.get("/.well-known/appspecific/com.chrome.devtools.json", (req, res) => {
+  return res.status(204).end();
+});
+
 app.use(authRoutes);
 app.use("/account", accountRoutes);
 app.use("/tickets", ticketRoutes);
