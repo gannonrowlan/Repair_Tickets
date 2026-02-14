@@ -1,6 +1,9 @@
 const express = require("express");
 const router = express.Router();
+
 const { requireAuth, requireRole } = require("../middleware/auth");
+const { requirePositiveIntParam } = require("../middleware/validate");
+const { asyncHandler } = require("../middleware/async-handler");
 const tickets = require("../controllers/tickets.controller");
 const multer = require("multer");
 const path = require("path");
@@ -16,7 +19,6 @@ fs.mkdirSync(uploadDir, { recursive: true });
 const maxMb = Number(process.env.UPLOAD_MAX_MB || 20);
 const MAX_BYTES = Math.max(1, maxMb) * 1024 * 1024;
 
-// Adjust these to your needs
 const ALLOWED_EXT = new Set([
   ".pdf",
   ".png", ".jpg", ".jpeg", ".gif", ".webp",
@@ -46,10 +48,8 @@ function fileFilter(req, file, cb) {
   const ext = path.extname(file.originalname || "").toLowerCase();
   const mime = String(file.mimetype || "").toLowerCase();
 
-  // Block unknown extensions
   if (!ALLOWED_EXT.has(ext)) return cb(new Error("INVALID_FILE_TYPE"));
 
-  // Some clients send empty/unknown mimetype. Prefer MIME when present; allow images by ext fallback.
   if (mime && !ALLOWED_MIME.has(mime)) {
     const imageExt = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp"]);
     if (!(mime.startsWith("image/") && imageExt.has(ext))) return cb(new Error("INVALID_FILE_TYPE"));
@@ -76,7 +76,6 @@ function attachmentUpload(req, res, next) {
   upload.single("file")(req, res, (err) => {
     if (!err) return next();
 
-    // Defensive cleanup if anything got written
     try {
       if (req.file?.path) fs.unlink(req.file.path, () => {});
     } catch (_) {}
@@ -89,33 +88,35 @@ function attachmentUpload(req, res, next) {
   });
 }
 
-// ---- Standard routes ----
-router.get("/", requireAuth, tickets.list);
-router.get("/new", requireAuth, tickets.getNew);
+router.use(requireAuth);
 
-router.post("/", requireAuth, tickets.postNew);
-router.post("/bulk-delete", requireAuth, requireRole("OWNER"), tickets.bulkDeleteTickets);
-router.get("/:id", requireAuth, tickets.detail);
-router.post("/:id/update", requireAuth, tickets.updateMeta);
-router.post("/:id/delete", requireAuth, requireRole("OWNER"), tickets.deleteTicket);
+router.get("/", asyncHandler(tickets.list));
+router.get("/new", asyncHandler(tickets.getNew));
+router.post("/", asyncHandler(tickets.postNew));
+router.post("/bulk-delete", requireRole("OWNER"), asyncHandler(tickets.bulkDeleteTickets));
 
-router.post("/:id/notes", requireAuth, tickets.addNote);
-router.post("/:id/parts", requireAuth, tickets.addPart);
-router.post("/:id/archive-done", requireAuth, tickets.archiveDone);
-router.post("/:id/unarchive-done", requireAuth, tickets.unarchiveDone);
+router.get("/:id", requirePositiveIntParam("id"), asyncHandler(tickets.detail));
+router.post("/:id/update", requirePositiveIntParam("id"), asyncHandler(tickets.updateMeta));
+router.post("/:id/delete", requireRole("OWNER"), requirePositiveIntParam("id"), asyncHandler(tickets.deleteTicket));
+
+router.post("/:id/notes", requirePositiveIntParam("id"), asyncHandler(tickets.addNote));
+router.post("/:id/parts", requirePositiveIntParam("id"), asyncHandler(tickets.addPart));
+router.post("/:id/archive-done", requirePositiveIntParam("id"), asyncHandler(tickets.archiveDone));
+router.post("/:id/unarchive-done", requirePositiveIntParam("id"), asyncHandler(tickets.unarchiveDone));
 
 router.post(
   "/:id/attachments",
-  requireAuth,
+  requirePositiveIntParam("id"),
   attachmentUpload,
   csrfProtection,
-  tickets.addAttachment
+  asyncHandler(tickets.addAttachment)
 );
 
 router.get(
   "/:ticketId/attachments/:attachmentId/download",
-  requireAuth,
-  tickets.downloadAttachment
+  requirePositiveIntParam("ticketId"),
+  requirePositiveIntParam("attachmentId"),
+  asyncHandler(tickets.downloadAttachment)
 );
 
 module.exports = router;
