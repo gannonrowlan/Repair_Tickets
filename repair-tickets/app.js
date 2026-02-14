@@ -50,6 +50,7 @@ app.use(
     useDefaults: true,
     directives: {
       defaultSrc: ["'self'"],
+      connectSrc: ["'self'"],
       baseUri: ["'self'"],
       formAction: ["'self'"],
       frameAncestors: ["'none'"],
@@ -104,7 +105,6 @@ app.use((req, res, next) => {
 });
 
 app.use((req, res, next) => {
-  // Some future routes might not have csrf (if you exempt them), so guard it
   try {
     res.locals.csrfToken =
       typeof req.csrfToken === "function" ? req.csrfToken() : "";
@@ -124,6 +124,7 @@ app.get("/health", (req, res) => res.status(200).send("ok"));
 
 // CSRF error handler (MUST be before generic error handler)
 app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
   if (err && err.code === "EBADCSRFTOKEN") {
     // If this was a multipart upload (multer ran before csurf), delete the orphaned file.
     // This prevents your uploads folder from filling up with files from failed/expired forms.
@@ -144,8 +145,10 @@ app.use((err, req, res, next) => {
 
 // Generic error handler
 app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
   console.error(err);
   res
+  return res
     .status(500)
     .send(process.env.NODE_ENV === "production" ? "Server error" : err.stack);
 });
