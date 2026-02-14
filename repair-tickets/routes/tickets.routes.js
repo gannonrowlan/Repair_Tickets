@@ -1,122 +1,113 @@
-const express = require("express");
-const router = express.Router();
+(() => {
+  const bulkDeleteButton = document.getElementById("bulkDeleteBtn");
+  const bulkDeleteForm = document.getElementById("bulkDeleteForm");
+  const bulkDeleteIdsInput = document.getElementById("bulkDeleteIds");
+  const bulkDeleteConfirmInput = document.getElementById("bulkDeleteConfirm");
+  const selectAllCheckbox = document.getElementById("selectAllTickets");
 
-const { requireAuth, requireRole } = require("../middleware/auth");
-const { requirePositiveIntParam } = require("../middleware/validate");
-const { asyncHandler } = require("../middleware/async-handler");
-const tickets = require("../controllers/tickets.controller");
-const multer = require("multer");
-const path = require("path");
-const fs = require("fs");
-const csrf = require("csurf");
+  if (!bulkDeleteButton || !bulkDeleteForm || !bulkDeleteIdsInput || !bulkDeleteConfirmInput) return;
 
-const csrfProtection = csrf();
+  const getTicketCheckboxes = () => Array.from(document.querySelectorAll(".ticketSelect"));
 
-// ---- Upload hardening ----
-const uploadDir = path.resolve(process.env.UPLOAD_DIR || "uploads");
-fs.mkdirSync(uploadDir, { recursive: true });
+  const getSelectedTicketIds = () => {
+    const uniqueIds = new Set(
+      getTicketCheckboxes()
+        .filter((checkbox) => checkbox.checked)
+        .map((checkbox) => String(checkbox.value).trim())
+        .filter(Boolean)
+    );
 
-const maxMb = Number(process.env.UPLOAD_MAX_MB || 20);
-const MAX_BYTES = Math.max(1, maxMb) * 1024 * 1024;
+    return Array.from(uniqueIds);
+  };
 
-const ALLOWED_EXT = new Set([
-  ".pdf",
-  ".png", ".jpg", ".jpeg", ".gif", ".webp",
-  ".txt", ".csv",
-  ".doc", ".docx",
-  ".xls", ".xlsx",
-  ".ppt", ".pptx",
-]);
+  const updateSelectAllState = () => {
+    if (!selectAllCheckbox) return;
 
-const ALLOWED_MIME = new Set([
-  "application/pdf",
-  "image/png",
-  "image/jpeg",
-  "image/gif",
-  "image/webp",
-  "text/plain",
-  "text/csv",
-  "application/msword",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "application/vnd.ms-excel",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  "application/vnd.ms-powerpoint",
-  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-]);
+    const ticketCheckboxes = getTicketCheckboxes();
+    const selectedCount = ticketCheckboxes.filter((checkbox) => checkbox.checked).length;
 
-function fileFilter(req, file, cb) {
-  const ext = path.extname(file.originalname || "").toLowerCase();
-  const mime = String(file.mimetype || "").toLowerCase();
+    selectAllCheckbox.checked = ticketCheckboxes.length > 0 && selectedCount === ticketCheckboxes.length;
+    selectAllCheckbox.indeterminate = selectedCount > 0 && selectedCount < ticketCheckboxes.length;
+  };
 
-  if (!ALLOWED_EXT.has(ext)) return cb(new Error("INVALID_FILE_TYPE"));
+  const refreshUi = () => {
+    const selectedCount = getSelectedTicketIds().length;
+    const hasSelection = selectedCount > 0;
 
-  if (mime && !ALLOWED_MIME.has(mime)) {
-    const imageExt = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp"]);
-    if (!(mime.startsWith("image/") && imageExt.has(ext))) return cb(new Error("INVALID_FILE_TYPE"));
+    bulkDeleteButton.disabled = !hasSelection;
+    bulkDeleteButton.textContent = hasSelection
+      ? `Bulk delete (${selectedCount})`
+      : "Bulk delete";
+
+    updateSelectAllState();
+  };
+
+  if (selectAllCheckbox) {
+    selectAllCheckbox.addEventListener("change", () => {
+      const shouldCheck = selectAllCheckbox.checked;
+      getTicketCheckboxes().forEach((checkbox) => {
+        checkbox.checked = shouldCheck;
+      });
+      refreshUi();
+    });
   }
 
-  return cb(null, true);
-}
+  let lastClickedCheckbox = null;
 
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, uploadDir),
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname || "").toLowerCase();
-    cb(null, `${Date.now()}-${Math.random().toString(16).slice(2)}${ext}`);
-  },
-});
+  document.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement) || !target.classList.contains("ticketSelect")) return;
 
-const upload = multer({
-  storage,
-  limits: { fileSize: MAX_BYTES },
-  fileFilter,
-});
+    if (event.shiftKey && lastClickedCheckbox) {
+      const checkboxes = getTicketCheckboxes();
+      const start = checkboxes.indexOf(lastClickedCheckbox);
+      const end = checkboxes.indexOf(target);
 
-function attachmentUpload(req, res, next) {
-  upload.single("file")(req, res, (err) => {
-    if (!err) return next();
+      if (start !== -1 && end !== -1) {
+        const [from, to] = start < end ? [start, end] : [end, start];
+        const shouldCheck = target.checked;
 
-    try {
-      if (req.file?.path) fs.unlink(req.file.path, () => {});
-    } catch (_) {}
+        checkboxes.slice(from, to + 1).forEach((checkbox) => {
+          checkbox.checked = shouldCheck;
+        });
+      }
+    }
 
-    let code = "upload_failed";
-    if (err.code === "LIMIT_FILE_SIZE") code = "file_too_large";
-    if (err.message === "INVALID_FILE_TYPE") code = "invalid_type";
-
-    return res.redirect(`/tickets/${req.params.id}?uploadError=${code}`);
+    lastClickedCheckbox = target;
+    refreshUi();
   });
-}
 
-router.use(requireAuth);
+  document.addEventListener("change", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement) || !target.classList.contains("ticketSelect")) return;
+    refreshUi();
+  });
 
-router.get("/", asyncHandler(tickets.list));
-router.get("/new", asyncHandler(tickets.getNew));
-router.post("/", asyncHandler(tickets.postNew));
-router.post("/bulk-delete", requireRole("OWNER"), asyncHandler(tickets.bulkDeleteTickets));
+  bulkDeleteForm.addEventListener("submit", (event) => {
+    const selectedTicketIds = getSelectedTicketIds();
 
-router.get("/:id", requirePositiveIntParam("id"), asyncHandler(tickets.detail));
-router.post("/:id/update", requirePositiveIntParam("id"), asyncHandler(tickets.updateMeta));
-router.post("/:id/delete", requireRole("OWNER"), requirePositiveIntParam("id"), asyncHandler(tickets.deleteTicket));
+    if (selectedTicketIds.length === 0) {
+      event.preventDefault();
+      refreshUi();
+      return;
+    }
 
-router.post("/:id/notes", requirePositiveIntParam("id"), asyncHandler(tickets.addNote));
-router.post("/:id/parts", requirePositiveIntParam("id"), asyncHandler(tickets.addPart));
-router.post("/:id/archive-done", requirePositiveIntParam("id"), asyncHandler(tickets.archiveDone));
-router.post("/:id/unarchive-done", requirePositiveIntParam("id"), asyncHandler(tickets.unarchiveDone));
+    const typedConfirmation = window.prompt(
+      `You are about to PERMANENTLY delete ${selectedTicketIds.length} ticket(s).\n\nType DELETE to confirm:`,
+      ""
+    );
 
-router.post(
-  "/:id/attachments",
-  requirePositiveIntParam("id"),
-  attachmentUpload,
-  csrfProtection,
-  asyncHandler(tickets.addAttachment)
-);
+    if ((typedConfirmation || "").trim().toUpperCase() !== "DELETE") {
+      event.preventDefault();
+      return;
+    }
 
-router.get(
-  "/:ticketId/attachments/:attachmentId/download",
-  requirePositiveIntParam("ticketId"),
-  requirePositiveIntParam("attachmentId"),
-  asyncHandler(tickets.downloadAttachment)
-);
+    bulkDeleteIdsInput.value = selectedTicketIds.join(",");
+    bulkDeleteConfirmInput.value = "DELETE";
 
-module.exports = router;
+    bulkDeleteButton.disabled = true;
+    bulkDeleteButton.textContent = "Deleting...";
+  });
+
+  refreshUi();
+})();
