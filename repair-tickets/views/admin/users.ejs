@@ -15,7 +15,7 @@
   <table class="table">
     <thead>
       <tr>
-        <th>Name</th><th>Email</th><th>Role</th><th>Active</th><th></th>
+        <th>Name</th><th>Email</th><th>Role</th><th>Active</th><th>Password reset required</th><th></th>
       </tr>
     </thead>
     <tbody>
@@ -25,6 +25,7 @@
           <td><%= u.email %></td>
           <td><%= u.role %></td>
           <td><%= u.is_active ? "Yes" : "No" %></td>
+          <td><%= u.must_change_password ? "Yes" : "No" %></td>
           <td class="text-right">
             <form method="POST" action="/admin/users/<%= u.id %>/toggle" class="no-margin">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>">
@@ -38,7 +39,7 @@
 
       <% if (!users || users.length === 0) { %>
         <tr>
-          <td colspan="5" class="muted">No users found.</td>
+          <td colspan="6" class="muted">No users found.</td>
         </tr>
       <% } %>
     </tbody>

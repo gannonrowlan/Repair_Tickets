@@ -1,10 +1,3 @@
-<%
-  const isOwner = currentUser && currentUser.role === "OWNER";
-  const roles = isOwner
-    ? ["OWNER","ADMIN","MANAGER","TECH","VIEWER"]
-    : ["ADMIN","MANAGER","TECH","VIEWER"];
-%>
-
 <%- include("../partials/top", { title: "New User", currentUser, csrfToken }) %>
 
 <div class="row row-end">
