@@ -19,6 +19,15 @@ const { pool } = require("./db/pool");
 
 const app = express();
 
+if (!process.env.SESSION_SECRET) {
+  throw new Error("Missing required env var: SESSION_SECRET");
+}
+
+if (process.env.NODE_ENV === "production") {
+  // Required when the app is behind a proxy/ingress so secure cookies work.
+  app.set("trust proxy", 1);
+}
+
 // Basic app config
 app.set("view engine", "ejs");
 app.set("views", path.join(__dirname, "views"));
@@ -83,12 +92,6 @@ app.use(
 // Tenant + auth locals
 app.use(attachTenant);
 
-// Your app uses req.session.user for auth, so expose it consistently:
-app.use((req, res, next) => {
-  res.locals.currentUser = req.session?.user ?? null;
-  next();
-});
-
 // CSRF (global) — skip multipart attachment uploads so Multer can parse fields first
 const csrfProtection = csrf();
 
@@ -102,8 +105,13 @@ app.use((req, res, next) => {
 
 app.use((req, res, next) => {
   // Some future routes might not have csrf (if you exempt them), so guard it
-  res.locals.csrfToken = typeof req.csrfToken === "function" ? req.csrfToken() : "";
-  next();
+  try {
+    res.locals.csrfToken =
+      typeof req.csrfToken === "function" ? req.csrfToken() : "";
+    return next();
+  } catch (err) {
+    return next(err);
+  }
 });
 
 // Routes
