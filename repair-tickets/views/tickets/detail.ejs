@@ -66,13 +66,13 @@
 
 <%- include("../partials/top", { title: pageTitle, currentUser, csrfToken }) %>
 
-<div class="row" style="align-items:flex-end;">
+<div class="row row-end">
   <div>
     <div class="muted" style="margin-bottom:6px;">
       <span class="code">Ticket #<%= ticket.id %></span>
     </div>
 
-    <h1 style="margin:0 0 8px;"><%= ticket.equipment_name || ticket.title || "Untitled ticket" %></h1>
+    <h1 class="page-title"><%= ticket.equipment_name || ticket.title || "Untitled ticket" %></h1>
 
     <div class="pills">
       <span class="pill <%= statusClass(ticket.status) %>">
@@ -194,7 +194,7 @@
     </div>
 
     <div style="align-self:end;">
-      <button type="submit" style="width:auto; margin-top:0;">Save changes</button>
+      <button type="submit" class="btn-inline">Save changes</button>
     </div>
   </form>
 </div>
@@ -248,7 +248,7 @@
     </div>
 
     <div style="align-self:end;">
-      <button type="submit" style="width:auto; margin-top:0;">Save workflow</button>
+      <button type="submit" class="btn-inline">Save workflow</button>
     </div>
   </form>
 </div>

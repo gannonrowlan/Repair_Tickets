@@ -37,7 +37,9 @@
           <%= currentUser.name %> (<%= currentUser.role %>)
         </span>
 
-        <form action="/logout" method="POST" style="display:inline;">
+        <a class="btn secondary" href="/account/change-password">Account</a>
+
+        <form action="/logout" method="POST" class="inline-form">
           <% if (csrfToken) { %>
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <% } %>
@@ -45,7 +47,7 @@
         </form>
 
         <% if (currentUser.role === "ADMIN" || currentUser.role === "MANAGER") { %>
-          <a class="btn" href="/admin/users" style="margin-left:12px;">Admin</a>
+          <a class="btn" href="/admin/users">Admin</a>
         <% } %>
       <% } else { %>
         <a class="btn" href="/login">Login</a>

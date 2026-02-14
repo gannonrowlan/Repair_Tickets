@@ -86,9 +86,9 @@
 
 <%- include("../partials/top", { title: "Tickets", currentUser, csrfToken }) %>
 
-<div class="row" style="align-items:flex-end;">
+<div class="row row-end">
   <div>
-    <h1 style="margin:0 0 8px;">Tickets</h1>
+    <h1 class="page-title">Tickets</h1>
     <div class="muted">Search, filter, and open tickets.</div>
   </div>
 
@@ -97,7 +97,7 @@
   </div>
 </div>
 
-<div class="card" style="padding:12px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+<div class="card toolbar-card">
   <a class="btn <%= (view === 'active') ? '' : 'secondary' %>" href="/tickets?<%= buildQS({ view: 'active', status: '' }) %>">
     Active (<%= counts?.active ?? 0 %>)
   </a>
@@ -110,7 +110,7 @@
     Archive: Not repairable (<%= counts?.not_repairable ?? 0 %>)
   </a>
 
-  <span class="muted" style="margin-left:auto;">
+  <span class="muted toolbar-note">
     <% if (view === "done") { %>
       Done tickets only appear here after you click “Archive”.
     <% } %>
@@ -149,16 +149,16 @@
     </select>
   </div>
 
-  <div style="grid-column:1/-1;">
+  <div class="col-span-full">
     <label for="q">Search</label>
     <input id="q" name="q" value="<%= filters?.q || "" %>" placeholder="equipment, serial, event" />
   </div>
 
   <div style="grid-column:1/-1;">
     <details <%= advancedOpen ? "open" : "" %>>
-      <summary style="cursor:pointer; user-select:none;">Advanced filters</summary>
+      <summary class="details-summary">Advanced filters</summary>
 
-      <div class="grid2" style="margin-top:12px;">
+      <div class="grid2 mt-12">
         <div>
           <label for="department">Department</label>
           <select id="department" name="department">
@@ -192,13 +192,13 @@
     </details>
   </div>
 
-  <div style="grid-column:1/-1;">
-    <button type="submit" style="width:auto; margin-top:0;">Apply</button>
-    <a class="link" href="/tickets" style="margin-left:10px;">Clear</a>
+  <div class="col-span-full">
+    <button type="submit" class="btn-inline">Apply</button>
+    <a class="link ml-10" href="/tickets">Clear</a>
   </div>
 </form>
 <% if (isOwner) { %>
-  <form id="bulkDeleteForm" method="POST" action="/tickets/bulk-delete" class="row" style="justify-content:flex-end; gap:8px;">
+  <form id="bulkDeleteForm" method="POST" action="/tickets/bulk-delete" class="row row-right row-gap-sm">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
     <input type="hidden" name="returnTo" value="/tickets?<%= buildQS() %>">
     <input type="hidden" name="ids" id="bulkDeleteIds" value="">
@@ -211,7 +211,7 @@
     <thead>
       <tr>
         <% if (isOwner) { %>
-          <th style="width:42px;"><input type="checkbox" id="selectAllTickets" aria-label="Select all"></th>
+          <th class="cell-tight"><input type="checkbox" id="selectAllTickets" aria-label="Select all"></th>
         <% } %>
         <th><%- sortLink("id", "ID") %></th>
         <th><%- sortLink("equipment", "Equipment") %></th>
@@ -255,23 +255,23 @@
           <td><%= t.assigned_name || "-" %></td>
           <td><%= fmtTs(t.updated_at) %></td>
 
-          <td style="white-space:nowrap;">
+          <td class="no-wrap">
             <% if (view === "active" && t.status === "DONE" && !t.archived_done) { %>
-              <form method="POST" action="/tickets/<%= t.id %>/archive-done" style="display:inline;">
+              <form method="POST" action="/tickets/<%= t.id %>/archive-done" class="inline-form">
                 <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                 <input type="hidden" name="returnTo" value="/tickets?<%= buildQS() %>">
                 <button type="submit"
                   onclick="return confirm('Move ticket #<%= t.id %> to Done archive?');"
-                  style="width:auto; margin:0;"
+                  class="btn-inline no-margin"
                 >Archive</button>
               </form>
             <% } else if (view === "done" && t.status === "DONE" && t.archived_done) { %>
-              <form method="POST" action="/tickets/<%= t.id %>/unarchive-done" style="display:inline;">
+              <form method="POST" action="/tickets/<%= t.id %>/unarchive-done" class="inline-form">
                 <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                 <input type="hidden" name="returnTo" value="/tickets?<%= buildQS() %>">
                 <button type="submit"
                   onclick="return confirm('Remove ticket #<%= t.id %> from Done archive? It will return to Active.');"
-                  style="width:auto; margin:0;"
+                  class="btn-inline no-margin"
                 >Unarchive</button>
               </form>
             <% } else { %>
@@ -283,7 +283,7 @@
 
       <% if (!tickets || tickets.length === 0) { %>
         <tr>
-          <td colspan="9" class="muted">No tickets found.</td>
+          <td colspan="<%= isOwner ? 10 : 9 %>" class="muted">No tickets found.</td>
         </tr>
       <% } %>
     </tbody>

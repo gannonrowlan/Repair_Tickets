@@ -541,3 +541,87 @@ button.danger{
 .th-sort .arrow { opacity: 0.6; font-size: 0.85em; }
 .th-sort:hover .arrow { opacity: 1; }
 .th-sort.active { font-weight: 600; }
+
+.page-title {
+  margin: 0 0 8px;
+}
+
+.row-end {
+  align-items: flex-end;
+}
+
+.row-right {
+  justify-content: flex-end;
+}
+
+.row-gap-sm {
+  gap: 8px;
+}
+
+.toolbar-card {
+  padding: 12px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.toolbar-note {
+  margin-left: auto;
+}
+
+.col-span-full {
+  grid-column: 1 / -1;
+}
+
+.mt-12 {
+  margin-top: 12px;
+}
+
+.ml-10 {
+  margin-left: 10px;
+}
+
+.btn-inline {
+  width: auto !important;
+  margin-top: 0 !important;
+}
+
+.no-margin {
+  margin: 0 !important;
+}
+
+.no-wrap {
+  white-space: nowrap;
+}
+
+.cell-tight {
+  width: 42px;
+}
+
+.text-right {
+  text-align: right;
+}
+
+.details-summary {
+  cursor: pointer;
+  user-select: none;
+  font-weight: 600;
+}
+
+.footer {
+  padding-top: 0;
+  padding-bottom: 24px;
+}
+
+.footer-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.table {
+  display: block;
+  overflow-x: auto;
+}

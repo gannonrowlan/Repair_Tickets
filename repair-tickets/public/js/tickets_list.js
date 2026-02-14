@@ -1,55 +1,113 @@
 (() => {
-  const btn = document.getElementById("bulkDeleteBtn");
-  const form = document.getElementById("bulkDeleteForm");
-  const idsInput = document.getElementById("bulkDeleteIds");
-  const confirmInput = document.getElementById("bulkDeleteConfirm");
-  const selectAll = document.getElementById("selectAllTickets");
+  const bulkDeleteButton = document.getElementById("bulkDeleteBtn");
+  const bulkDeleteForm = document.getElementById("bulkDeleteForm");
+  const bulkDeleteIdsInput = document.getElementById("bulkDeleteIds");
+  const bulkDeleteConfirmInput = document.getElementById("bulkDeleteConfirm");
+  const selectAllCheckbox = document.getElementById("selectAllTickets");
 
-  if (!btn || !form || !idsInput || !confirmInput) return;
+  if (!bulkDeleteButton || !bulkDeleteForm || !bulkDeleteIdsInput || !bulkDeleteConfirmInput) return;
 
-  const getChecks = () => Array.from(document.querySelectorAll(".ticketSelect"));
-  const selectedIds = () => getChecks().filter(c => c.checked).map(c => c.value);
+  const getTicketCheckboxes = () => Array.from(document.querySelectorAll(".ticketSelect"));
 
-  const refresh = () => {
-    const n = selectedIds().length;
-    btn.disabled = n === 0;
-    btn.textContent = n === 0 ? "Bulk delete" : `Bulk delete (${n})`;
+  const getSelectedTicketIds = () => {
+    const uniqueIds = new Set(
+      getTicketCheckboxes()
+        .filter((checkbox) => checkbox.checked)
+        .map((checkbox) => String(checkbox.value).trim())
+        .filter(Boolean)
+    );
+
+    return Array.from(uniqueIds);
   };
 
-  if (selectAll) {
-    selectAll.addEventListener("change", () => {
-      getChecks().forEach(c => (c.checked = selectAll.checked));
-      refresh();
+  const updateSelectAllState = () => {
+    if (!selectAllCheckbox) return;
+
+    const ticketCheckboxes = getTicketCheckboxes();
+    const selectedCount = ticketCheckboxes.filter((checkbox) => checkbox.checked).length;
+
+    selectAllCheckbox.checked = ticketCheckboxes.length > 0 && selectedCount === ticketCheckboxes.length;
+    selectAllCheckbox.indeterminate = selectedCount > 0 && selectedCount < ticketCheckboxes.length;
+  };
+
+  const refreshUi = () => {
+    const selectedCount = getSelectedTicketIds().length;
+    const hasSelection = selectedCount > 0;
+
+    bulkDeleteButton.disabled = !hasSelection;
+    bulkDeleteButton.textContent = hasSelection
+      ? `Bulk delete (${selectedCount})`
+      : "Bulk delete";
+
+    updateSelectAllState();
+  };
+
+  if (selectAllCheckbox) {
+    selectAllCheckbox.addEventListener("change", () => {
+      const shouldCheck = selectAllCheckbox.checked;
+      getTicketCheckboxes().forEach((checkbox) => {
+        checkbox.checked = shouldCheck;
+      });
+      refreshUi();
     });
   }
 
-  document.addEventListener("change", (e) => {
-    if (e.target && e.target.classList && e.target.classList.contains("ticketSelect")) {
-      refresh();
+  let lastClickedCheckbox = null;
+
+  document.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement) || !target.classList.contains("ticketSelect")) return;
+
+    if (event.shiftKey && lastClickedCheckbox) {
+      const checkboxes = getTicketCheckboxes();
+      const start = checkboxes.indexOf(lastClickedCheckbox);
+      const end = checkboxes.indexOf(target);
+
+      if (start !== -1 && end !== -1) {
+        const [from, to] = start < end ? [start, end] : [end, start];
+        const shouldCheck = target.checked;
+
+        checkboxes.slice(from, to + 1).forEach((checkbox) => {
+          checkbox.checked = shouldCheck;
+        });
+      }
     }
+
+    lastClickedCheckbox = target;
+    refreshUi();
   });
 
-  form.addEventListener("submit", (e) => {
-    const ids = selectedIds();
-    if (ids.length === 0) {
-      e.preventDefault();
-      refresh();
+  document.addEventListener("change", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement) || !target.classList.contains("ticketSelect")) return;
+    refreshUi();
+  });
+
+  bulkDeleteForm.addEventListener("submit", (event) => {
+    const selectedTicketIds = getSelectedTicketIds();
+
+    if (selectedTicketIds.length === 0) {
+      event.preventDefault();
+      refreshUi();
       return;
     }
 
-    const typed = window.prompt(
-      `You are about to PERMANENTLY delete ${ids.length} ticket(s).\n\nType DELETE to confirm:`,
+    const typedConfirmation = window.prompt(
+      `You are about to PERMANENTLY delete ${selectedTicketIds.length} ticket(s).\n\nType DELETE to confirm:`,
       ""
     );
 
-    if ((typed || "").trim().toUpperCase() !== "DELETE") {
-      e.preventDefault();
+    if ((typedConfirmation || "").trim().toUpperCase() !== "DELETE") {
+      event.preventDefault();
       return;
     }
 
-    idsInput.value = ids.join(",");
-    confirmInput.value = "DELETE";
+    bulkDeleteIdsInput.value = selectedTicketIds.join(",");
+    bulkDeleteConfirmInput.value = "DELETE";
+
+    bulkDeleteButton.disabled = true;
+    bulkDeleteButton.textContent = "Deleting...";
   });
 
-  refresh();
+  refreshUi();
 })();

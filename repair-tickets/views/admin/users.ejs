@@ -1,8 +1,8 @@
 <%- include("../partials/top", { title: "Users", currentUser, csrfToken }) %>
 
-<div class="row" style="align-items:flex-end;">
+<div class="row row-end">
   <div>
-    <h1 style="margin:0 0 8px;">Users</h1>
+    <h1 class="page-title">Users</h1>
     <div class="muted">Manage access for your org.</div>
   </div>
 
@@ -25,10 +25,10 @@
           <td><%= u.email %></td>
           <td><%= u.role %></td>
           <td><%= u.is_active ? "Yes" : "No" %></td>
-          <td style="text-align:right;">
-            <form method="POST" action="/admin/users/<%= u.id %>/toggle" style="margin:0;">
+          <td class="text-right">
+            <form method="POST" action="/admin/users/<%= u.id %>/toggle" class="no-margin">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-              <button type="submit" style="width:auto; margin-top:0;">
+              <button type="submit" class="btn-inline">
                 <%= u.is_active ? "Disable" : "Enable" %>
               </button>
             </form>
