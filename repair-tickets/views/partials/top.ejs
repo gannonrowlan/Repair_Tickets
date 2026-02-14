@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+
+  <title><%= title || "Repair Tickets" %></title>
+
+  <!-- Fallback CSP (best practice is Helmet headers in Express) -->
+  <meta http-equiv="Content-Security-Policy" content="
+    default-src 'self';
+    style-src 'self' 'unsafe-inline';
+    img-src 'self' data:;
+    script-src 'self';
+    base-uri 'self';
+    form-action 'self';
+    frame-ancestors 'none';
+    upgrade-insecure-requests;
+  ">
+
+  <!-- Keep this path consistent with your app’s static setup -->
+  <link rel="stylesheet" href="/public/styles.css" />
+</head>
+<body>
+  <a href="#main" class="skip-link">Skip to content</a>
+
+  <header class="topbar">
+    <div class="brand">
+      <a href="/tickets" aria-label="Repair Tickets home">Repair Tickets</a>
+    </div>
+
+    <nav class="user" aria-label="User menu">
+      <% if (currentUser) { %>
+        <span class="user-badge">
+          <%= currentUser.name %> (<%= currentUser.role %>)
+        </span>
+
+        <form action="/logout" method="POST" style="display:inline;">
+          <% if (csrfToken) { %>
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <% } %>
+          <button type="submit">Logout</button>
+        </form>
+
+        <% if (currentUser.role === "ADMIN" || currentUser.role === "MANAGER") { %>
+          <a class="btn" href="/admin/users" style="margin-left:12px;">Admin</a>
+        <% } %>
+      <% } else { %>
+        <a class="btn" href="/login">Login</a>
+      <% } %>
+    </nav>
+  </header>
+
+  <main id="main" class="container">

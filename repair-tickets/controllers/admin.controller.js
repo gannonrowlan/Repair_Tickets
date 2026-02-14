@@ -1,0 +1,123 @@
+const bcrypt = require("bcrypt");
+const pool = require("../db/pool");
+
+const ALLOWED_ROLES = new Set(["OWNER", "ADMIN", "MANAGER", "TECH", "VIEWER"]);
+
+function orgId(req) {
+  return req.session.user.organization_id;
+}
+function isOwner(req) {
+  return req.session?.user?.role === "OWNER";
+}
+function normalizeEmail(email) {
+  return (email || "").trim().toLowerCase();
+}
+
+exports.listUsers = async (req, res) => {
+  const organization_id = orgId(req);
+
+  const [users] = await pool.query(
+    `SELECT id, name, email, role, is_active, must_change_password, created_at
+     FROM users
+     WHERE organization_id = ?
+     ORDER BY role='OWNER' DESC, role='ADMIN' DESC, role='MANAGER' DESC, name`,
+    [organization_id]
+  );
+
+  return res.render("admin/users", { users });
+};
+
+exports.getNewUser = async (req, res) => {
+  return res.render("admin/new_user", { error: null });
+};
+
+exports.postNewUser = async (req, res) => {
+  const organization_id = orgId(req);
+
+  let { name, email, role, password } = req.body;
+  name = (name || "").trim();
+  email = normalizeEmail(email);
+  role = (role || "").trim().toUpperCase();
+  password = password || "";
+
+  // role enforcement
+  if (!ALLOWED_ROLES.has(role)) role = "TECH";
+
+  // Only OWNER can create an OWNER
+  if (role === "OWNER" && !isOwner(req)) {
+    return res.status(403).render("admin/new_user", { error: "Only the OWNER can create another OWNER." });
+  }
+
+  // Optional: only 1 OWNER per org
+  if (role === "OWNER") {
+    const [[existingOwner]] = await pool.query(
+      `SELECT id FROM users WHERE organization_id = ? AND role = 'OWNER' LIMIT 1`,
+      [organization_id]
+    );
+    if (existingOwner) {
+      return res.status(400).render("admin/new_user", { error: "This organization already has an OWNER." });
+    }
+  }
+
+  if (name.length < 2 || name.length > 120) {
+    return res.status(400).render("admin/new_user", { error: "Name must be between 2 and 120 characters." });
+  }
+  if (email.length < 5 || email.length > 190 || !email.includes("@")) {
+    return res.status(400).render("admin/new_user", { error: "Please enter a valid email address." });
+  }
+  if (password.length < 8) {
+    return res.status(400).render("admin/new_user", { error: "Password must be at least 8 characters." });
+  }
+
+  // block duplicate email within org
+  const [[existing]] = await pool.query(
+    `SELECT id FROM users WHERE organization_id = ? AND email = ? LIMIT 1`,
+    [organization_id, email]
+  );
+  if (existing) {
+    return res.status(400).render("admin/new_user", { error: "A user with that email already exists in this org." });
+  }
+
+  const hash = await bcrypt.hash(password, 12);
+
+  await pool.query(
+    `INSERT INTO users (organization_id, name, email, password_hash, role, is_active, must_change_password, created_at)
+     VALUES (?, ?, ?, ?, ?, 1, 1, NOW())`,
+    [organization_id, name, email, hash, role]
+  );
+
+  return res.redirect("/admin/users");
+};
+
+exports.toggleActive = async (req, res) => {
+  const organization_id = orgId(req);
+  const targetUserId = Number(req.params.id);
+  const currentUserId = req.session.user.id;
+
+  if (!Number.isInteger(targetUserId)) return res.status(400).send("Bad user id");
+
+  // Prevent disabling the OWNER account (safety)
+  const [[target]] = await pool.query(
+    `SELECT id, role, is_active FROM users WHERE organization_id = ? AND id = ? LIMIT 1`,
+    [organization_id, targetUserId]
+  );
+  if (!target) return res.status(404).send("User not found");
+
+  if (target.role === "OWNER") {
+    return res.status(400).send("The OWNER account cannot be deactivated.");
+  }
+
+  // Prevent self-disable
+  if (targetUserId === currentUserId) {
+    return res.status(400).send("You cannot deactivate your own account.");
+  }
+
+  await pool.query(
+    `UPDATE users
+     SET is_active = CASE WHEN is_active = 1 THEN 0 ELSE 1 END
+     WHERE organization_id = ? AND id = ?`,
+    [organization_id, targetUserId]
+  );
+
+  return res.redirect("/admin/users");
+};
