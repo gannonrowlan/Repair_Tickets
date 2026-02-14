@@ -18,12 +18,15 @@ const MySQLStore = require("express-mysql-session")(session);
 const { pool } = require("./db/pool");
 
 const app = express();
+const isProduction = process.env.NODE_ENV === "production";
+const port = Number(process.env.PORT) || 3000;
+const attachmentUploadPathPattern = /^\/tickets\/\d+\/attachments$/;
 
 if (!process.env.SESSION_SECRET) {
   throw new Error("Missing required env var: SESSION_SECRET");
 }
 
-if (process.env.NODE_ENV === "production") {
+if (isProduction) {
   // Required when the app is behind a proxy/ingress so secure cookies work.
   app.set("trust proxy", 1);
 }
@@ -73,6 +76,9 @@ app.use("/public", express.static(path.join(__dirname, "public")));
 
 // Sessions (MySQL store)
 const sessionStore = new MySQLStore({}, pool);
+sessionStore.on("error", (err) => {
+  console.error("Session store error", err);
+});
 
 app.use(
   session({
@@ -84,7 +90,7 @@ app.use(
     cookie: {
       httpOnly: true,
       sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
+      secure: isProduction,
       maxAge: Number(process.env.SESSION_MAX_AGE_MS || 1000 * 60 * 60 * 24 * 7),
     },
   })
@@ -98,7 +104,7 @@ const csrfProtection = csrf();
 
 app.use((req, res, next) => {
   const isAttachmentUpload =
-    req.method === "POST" && /^\/tickets\/\d+\/attachments$/.test(req.path);
+    req.method === "POST" && attachmentUploadPathPattern.test(req.path);
 
   if (isAttachmentUpload) return next(); // handled by route-level csrf after multer
   return csrfProtection(req, res, next);
@@ -123,6 +129,7 @@ app.get("/", (req, res) => {
 // Respond with 204 so it does not fall through to Express's 404 handler,
 // which sends a strict fallback CSP and triggers noisy browser console warnings.
 app.get("/.well-known/appspecific/com.chrome.devtools.json", (req, res) => {
+  res.set("Cache-Control", "no-store");
   return res.status(204).end();
 });
 
@@ -147,7 +154,9 @@ app.use((err, req, res, next) => {
           fs.unlink(filePath, () => {});
         }
       }
-    } catch (_) {}
+    } catch (cleanupErr) {
+      console.error("Failed to cleanup orphaned upload after CSRF failure", cleanupErr);
+    }
 
     return res.status(403).send("Form expired. Refresh the page and try again.");
   }
@@ -158,11 +167,9 @@ app.use((err, req, res, next) => {
 app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
   console.error(err);
-  res
   return res
     .status(500)
-    .send(process.env.NODE_ENV === "production" ? "Server error" : err.stack);
+    .send(isProduction ? "Server error" : err.stack);
 });
 
-const port = process.env.PORT || 3000;
 app.listen(port, () => console.log(`Running on http://localhost:${port}`));
