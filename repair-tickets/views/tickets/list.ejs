@@ -120,13 +120,13 @@
   </span>
 </div>
 
-<form method="GET" action="/tickets" class="card grid2">
+<form id="ticketsFilterForm" method="GET" action="/tickets" class="card grid2">
   <div class="col-span-full">
     <label for="q">Search</label>
     <div class="search-inline">
       <input id="q" name="q" value="<%= filters?.q || "" %>" placeholder="equipment, serial, event" />
-      <button type="submit" class="btn-inline">Search</button>
     </div>
+    <div class="muted">Results update as you type.</div>
   </div>
 
   <div style="grid-column:1/-1;">
@@ -188,9 +188,6 @@
     </details>
   </div>
 
-  <div class="col-span-full">
-    <button type="submit" class="btn-inline">Search</button>
-  </div>
 </form>
 <% if (isOwner) { %>
   <form id="bulkDeleteForm" method="POST" action="/tickets/bulk-delete" class="row row-right row-gap-sm">
@@ -284,7 +281,5 @@
     </tbody>
   </table>
 </div>
-<% if (isOwner) { %>
-  <script src="/public/js/tickets_list.js" defer></script>
-<% } %>
+<script src="/public/js/tickets_list.js" defer></script>
 <%- include("../partials/bottom") %>
