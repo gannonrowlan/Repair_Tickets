@@ -53,12 +53,12 @@
 
   const fmtTs = (d) => d ? String(d).slice(0,16).replace("T"," ") : "-"; // drops :SS
 
-  const advancedOpen = !!(filters?.department || filters?.priority || filters?.date_from || filters?.date_to);
+  const filterMenuOpen = !!(filters?.status || filters?.assigned || filters?.department || filters?.priority);
 
   const buildQS = (overrides = {}) => {
     const p = new URLSearchParams();
 
-    const keep = ["view","status","assigned","q","department","priority","date_from","date_to","sort","dir"];
+    const keep = ["view","status","assigned","q","department","priority","sort","dir"];
     keep.forEach(k => {
       const v = (filters && filters[k]) ? String(filters[k]) : "";
       if (v) p.set(k, v);
@@ -121,44 +121,46 @@
 </div>
 
 <form method="GET" action="/tickets" class="card grid2">
-  <div>
-    <label for="status">Status</label>
-
-    <% if (view === "active") { %>
-      <select id="status" name="status">
-        <option value="">All</option>
-        <% statusOptions.forEach(o => { %>
-          <option value="<%= o.value %>" <%= (filters?.status === o.value) ? "selected" : "" %>><%= o.label %></option>
-        <% }) %>
-      </select>
-    <% } else { %>
-      <input value="<%= view === 'done' ? 'Done (archived)' : 'Not repairable' %>" disabled />
-      <input type="hidden" name="status" value="">
-    <% } %>
-  </div>
-
-  <div>
-    <label for="assigned">Assigned</label>
-    <select id="assigned" name="assigned">
-      <option value="">Anyone</option>
-      <% (techs || []).forEach(u => { %>
-        <option value="<%= u.id %>" <%= String(filters?.assigned || "") === String(u.id) ? "selected" : "" %>>
-          <%= u.name %>
-        </option>
-      <% }) %>
-    </select>
-  </div>
-
   <div class="col-span-full">
     <label for="q">Search</label>
-    <input id="q" name="q" value="<%= filters?.q || "" %>" placeholder="equipment, serial, event" />
+    <div class="search-inline">
+      <input id="q" name="q" value="<%= filters?.q || "" %>" placeholder="equipment, serial, event" />
+      <button type="submit" class="btn-inline">Search</button>
+    </div>
   </div>
 
   <div style="grid-column:1/-1;">
-    <details <%= advancedOpen ? "open" : "" %>>
-      <summary class="details-summary">Advanced filters</summary>
+    <details <%= filterMenuOpen ? "open" : "" %>>
+      <summary class="details-summary">Filters</summary>
 
       <div class="grid2 mt-12">
+        <div>
+          <label for="status">Status</label>
+
+          <% if (view === "active") { %>
+            <select id="status" name="status">
+              <option value="">All</option>
+              <% statusOptions.forEach(o => { %>
+                <option value="<%= o.value %>" <%= (filters?.status === o.value) ? "selected" : "" %>><%= o.label %></option>
+              <% }) %>
+            </select>
+          <% } else { %>
+            <input value="<%= view === 'done' ? 'Done (archived)' : 'Not repairable' %>" disabled />
+            <input type="hidden" name="status" value="">
+          <% } %>
+        </div>
+
+        <div>
+          <label for="assigned">Assigned to</label>
+          <select id="assigned" name="assigned">
+            <option value="">Anyone</option>
+            <% (techs || []).forEach(u => { %>
+              <option value="<%= u.id %>" <%= String(filters?.assigned || "") === String(u.id) ? "selected" : "" %>>
+                <%= u.name %>
+              </option>
+            <% }) %>
+          </select>
+        </div>
         <div>
           <label for="department">Department</label>
           <select id="department" name="department">
@@ -178,23 +180,16 @@
             <% }) %>
           </select>
         </div>
-
-        <div>
-          <label for="date_from">Updated from</label>
-          <input id="date_from" name="date_from" type="date" value="<%= filters?.date_from || "" %>" />
-        </div>
-
-        <div>
-          <label for="date_to">Updated to</label>
-          <input id="date_to" name="date_to" type="date" value="<%= filters?.date_to || "" %>" />
-        </div>
+      </div>
+      <div class="mt-12">
+        <button type="submit" class="btn-inline">Apply</button>
+        <a class="link ml-10" href="/tickets?<%= buildQS({ status: null, assigned: null, department: null, priority: null }) %>">Clear</a>
       </div>
     </details>
   </div>
 
   <div class="col-span-full">
-    <button type="submit" class="btn-inline">Apply</button>
-    <a class="link ml-10" href="/tickets">Clear</a>
+    <button type="submit" class="btn-inline">Search</button>
   </div>
 </form>
 <% if (isOwner) { %>
