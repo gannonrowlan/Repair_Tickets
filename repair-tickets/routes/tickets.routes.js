@@ -8,6 +8,7 @@ const tickets = require("../controllers/tickets.controller");
 const multer = require("multer");
 const path = require("path");
 const fs = require("fs");
+const crypto = require("crypto");
 const csrf = require("csurf");
 
 const csrfProtection = csrf();
@@ -61,7 +62,7 @@ const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, uploadDir),
   filename: (req, file, cb) => {
     const ext = path.extname(file.originalname || "").toLowerCase();
-    cb(null, `${Date.now()}-${Math.random().toString(16).slice(2)}${ext}`);
+    cb(null, `${Date.now()}-${crypto.randomUUID()}${ext}`);
   },
 });
 

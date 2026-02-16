@@ -46,7 +46,7 @@
           <button type="submit">Logout</button>
         </form>
 
-        <% if (currentUser.role === "ADMIN" || currentUser.role === "MANAGER") { %>
+        <% if (currentUser.role === "OWNER" || currentUser.role === "ADMIN" || currentUser.role === "MANAGER") { %>
           <a class="btn" href="/admin/users">Admin</a>
         <% } %>
       <% } else { %>

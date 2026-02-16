@@ -22,6 +22,16 @@ function safeDownloadName(name) {
   return String(name || "attachment").replace(/[\r\n"]/g, "_");
 }
 
+async function removeFileIfPresent(filePath) {
+  try {
+    await fs.promises.access(filePath, fs.constants.F_OK);
+    await fs.promises.unlink(filePath);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 exports.bulkDeleteTickets = async (req, res) => {
   const organization_id = orgId(req);
 
@@ -95,12 +105,9 @@ exports.bulkDeleteTickets = async (req, res) => {
 
   // Best-effort file cleanup
   const uploadsDir = path.join(__dirname, "..", process.env.UPLOAD_DIR || "uploads");
-  for (const a of attachments) {
-    const filePath = path.join(uploadsDir, a.stored_name);
-    try {
-      if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-    } catch (_) {}
-  }
+  await Promise.allSettled(
+    attachments.map((a) => removeFileIfPresent(path.join(uploadsDir, a.stored_name)))
+  );
 
   return res.redirect(returnTo);
 };
@@ -831,15 +838,15 @@ exports.deleteTicket = async (req, res) => {
 
   // Delete files from disk (best-effort)
   const uploadsDir = path.join(__dirname, "..", process.env.UPLOAD_DIR || "uploads");
-  for (const a of attachments) {
-    const filePath = path.join(uploadsDir, a.stored_name);
-    try {
-      if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-    } catch (e) {
-      // Don’t fail the request if a file can’t be deleted
-      console.warn("Could not delete file:", filePath, e.message);
+  const results = await Promise.allSettled(
+    attachments.map((a) => removeFileIfPresent(path.join(uploadsDir, a.stored_name)))
+  );
+
+  results.forEach((result, index) => {
+    if (result.status === "rejected") {
+      console.warn("Could not delete file:", attachments[index]?.stored_name);
     }
-  }
+  });
 
   return res.redirect("/tickets");
 };

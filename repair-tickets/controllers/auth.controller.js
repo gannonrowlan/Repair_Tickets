@@ -1,6 +1,7 @@
 const bcrypt = require("bcrypt");
 const pool = require("../db/pool");
 const { safeReturnTo } = require("../utils/safe-return-to");
+const loginRateLimit = require("../middleware/login-rate-limit");
 
 /**
  * Always render login with the values the view expects.
@@ -38,6 +39,17 @@ exports.postLogin = async (req, res) => {
 
   const returnTo = safeReturnTo(req.body?.returnTo ?? req.query?.returnTo);
 
+  if (loginRateLimit.isBlocked(req)) {
+    return renderLogin(req, res, {
+      status: 429,
+      error: "Too many login attempts. Please wait a few minutes and try again.",
+      email,
+      orgId,
+      remember,
+      returnTo,
+    });
+  }
+
   // Basic validation
   if (!orgId || !email || !password) {
     return renderLogin(req, res, {
@@ -63,6 +75,7 @@ exports.postLogin = async (req, res) => {
 
     // Generic error message to avoid account enumeration
     if (!user || !user.is_active) {
+      loginRateLimit.recordFailure(req);
       return renderLogin(req, res, {
         status: 401,
         error: "Invalid login.",
@@ -75,6 +88,7 @@ exports.postLogin = async (req, res) => {
 
     const ok = await bcrypt.compare(password, user.password_hash);
     if (!ok) {
+      loginRateLimit.recordFailure(req);
       return renderLogin(req, res, {
         status: 401,
         error: "Invalid login.",
@@ -85,6 +99,8 @@ exports.postLogin = async (req, res) => {
       });
     }
 
+    loginRateLimit.clearSuccess(req);
+    
     // Regenerate session to reduce session fixation risk
     return req.session.regenerate((regenErr) => {
       if (regenErr) {
