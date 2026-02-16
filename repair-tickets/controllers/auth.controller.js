@@ -1,19 +1,6 @@
 const bcrypt = require("bcrypt");
 const pool = require("../db/pool");
-
-/**
- * Only allow safe in-app redirect targets.
- */
-function safeReturnTo(raw) {
-  if (!raw) return "/tickets";
-  const v = String(raw);
-
-  if (!v.startsWith("/")) return "/tickets";
-  if (v.startsWith("//")) return "/tickets";
-  if (v.startsWith("/login") || v.startsWith("/logout")) return "/tickets";
-
-  return v;
-}
+const { safeReturnTo } = require("../utils/safe-return-to");
 
 /**
  * Always render login with the values the view expects.

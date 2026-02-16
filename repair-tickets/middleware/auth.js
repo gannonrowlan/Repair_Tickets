@@ -1,20 +1,4 @@
-const DEFAULT_RETURN_TO = "/tickets";
-
-function safeReturnTo(raw) {
-  if (!raw) return DEFAULT_RETURN_TO;
-  const value = String(raw).trim();
-
-  // Only allow in-app paths (prevents open redirects)
-  if (!value.startsWith("/") || value.startsWith("//")) return DEFAULT_RETURN_TO;
-
-  // Guard against malformed/obfuscated paths
-  if (value.includes("\\") || /[\u0000-\u001F\u007F]/.test(value)) return DEFAULT_RETURN_TO;
-
-  // Avoid redirect loops back into auth endpoints
-  if (value.startsWith("/login") || value.startsWith("/logout")) return DEFAULT_RETURN_TO;
-
-  return value;
-}
+const { safeReturnTo } = require("../utils/safe-return-to");
 
 function getSessionUser(req) {
   return req.session?.user || null;
