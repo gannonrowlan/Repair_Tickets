@@ -2,14 +2,28 @@
   const initLiveSearch = () => {
     const searchInput = document.getElementById("q");
     const filterForm = document.getElementById("ticketsFilterForm");
+    const focusFlagKey = "ticketsLiveSearchRefocus";
 
     if (!searchInput || !filterForm) return;
+
+    if (window.sessionStorage.getItem(focusFlagKey) === "1") {
+      window.sessionStorage.removeItem(focusFlagKey);
+      searchInput.focus();
+
+      const endOfText = searchInput.value.length;
+      if (typeof searchInput.setSelectionRange === "function") {
+        searchInput.setSelectionRange(endOfText, endOfText);
+      }
+    }
 
     let submitTimer = null;
 
     const submitWithDelay = () => {
       window.clearTimeout(submitTimer);
       submitTimer = window.setTimeout(() => {
+        if (document.activeElement === searchInput) {
+          window.sessionStorage.setItem(focusFlagKey, "1");
+        }
         filterForm.requestSubmit();
       }, 250);
     };
